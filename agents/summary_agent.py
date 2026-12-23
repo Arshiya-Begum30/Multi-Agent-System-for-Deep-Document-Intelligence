@@ -6,7 +6,6 @@ import json
 from typing import List
 
 from agents.base import BaseAutonomousAgent
-from core.demo_engine import demo_chunk_digest, demo_summarize
 from core.models import ChunkDigest, DocumentChunk, SummaryOutput
 
 CHUNK_SCHEMA_HINT = """{
@@ -60,22 +59,19 @@ class ContextAwareSummaryAgent(BaseAutonomousAgent):
 
         # MAP phase: process each chunk with rolling context memory.
         for chunk in chunks:
-            if self.llm.is_demo:
-                digest = demo_chunk_digest(chunk)
-            else:
-                prior_mem = "\n".join(rolling_notes[-4:]) if rolling_notes else "(None — this is the first chunk.)"
-                user_prompt = (
-                    f"Document: {doc_name}\n"
-                    f"Chunk {chunk.chunk_id} of {len(chunks)} (Section hint: {chunk.section_hint}, {chunk.word_count} words)\n\n"
-                    f"## ROLLING MEMORY FROM PRIOR CHUNKS\n{prior_mem}\n\n"
-                    f"## CURRENT CHUNK TEXT\n{chunk.text}\n\n"
-                    "Extract a compact digest, key entities, decisions, and constraints from THIS chunk while keeping continuity with prior memory."
-                )
-                digest = self.call_llm_validated(user_prompt, ChunkDigest, CHUNK_SCHEMA_HINT)
-                digest.chunk_id = chunk.chunk_id
-                digest.word_count = chunk.word_count
-                if not digest.section_hint:
-                    digest.section_hint = chunk.section_hint
+            prior_mem = "\n".join(rolling_notes[-4:]) if rolling_notes else "(None — this is the first chunk.)"
+            user_prompt = (
+                f"Document: {doc_name}\n"
+                f"Chunk {chunk.chunk_id} of {len(chunks)} (Section hint: {chunk.section_hint}, {chunk.word_count} words)\n\n"
+                f"## ROLLING MEMORY FROM PRIOR CHUNKS\n{prior_mem}\n\n"
+                f"## CURRENT CHUNK TEXT\n{chunk.text}\n\n"
+                "Extract a compact digest, key entities, decisions, and constraints from THIS chunk while keeping continuity with prior memory."
+            )
+            digest = self.call_llm_validated(user_prompt, ChunkDigest, CHUNK_SCHEMA_HINT)
+            digest.chunk_id = chunk.chunk_id
+            digest.word_count = chunk.word_count
+            if not digest.section_hint:
+                digest.section_hint = chunk.section_hint
 
             digests.append(digest)
             rolling_notes.append(f"Chunk {digest.chunk_id} ({digest.section_hint}): {digest.summary}")
@@ -103,22 +99,18 @@ class ContextAwareSummaryAgent(BaseAutonomousAgent):
             )
 
         # REDUCE phase: synthesize unified context-aware summary.
-        if self.llm.is_demo:
-            summary = demo_summarize(chunks, digests, full_text, doc_name)
-        else:
-            digest_payload = json.dumps([d.model_dump() for d in digests], indent=2)
-            # Include bounded excerpt of raw text for nuance when doc is short/medium.
-            raw_excerpt = full_text[:12000]
-            user_prompt = (
-                f"Document Name: {doc_name}\n"
-                f"Total Chunks: {len(chunks)}\n\n"
-                f"## CHUNK DIGESTS (FROM ROLLING MEMORY)\n{digest_payload}\n\n"
-                f"## SOURCE EXCERPT (FOR PRECISION)\n{raw_excerpt}\n\n"
-                "Synthesize the complete SummaryOutput preserving original intent, constraints, critical decisions, "
-                "stakeholders, and timeline highlights. Assign sequential IDs DEC-01.. and CON-01.. with accurate source_chunks."
-            )
-            summary = self.call_llm_validated(user_prompt, SummaryOutput, SUMMARY_SCHEMA_HINT)
-            summary.chunk_digests = digests
+        digest_payload = json.dumps([d.model_dump() for d in digests], indent=2)
+        raw_excerpt = full_text[:12000]
+        user_prompt = (
+            f"Document Name: {doc_name}\n"
+            f"Total Chunks: {len(chunks)}\n\n"
+            f"## CHUNK DIGESTS (FROM ROLLING MEMORY)\n{digest_payload}\n\n"
+            f"## SOURCE EXCERPT (FOR PRECISION)\n{raw_excerpt}\n\n"
+            "Synthesize the complete SummaryOutput preserving original intent, constraints, critical decisions, "
+            "stakeholders, and timeline highlights. Assign sequential IDs DEC-01.. and CON-01.. with accurate source_chunks."
+        )
+        summary = self.call_llm_validated(user_prompt, SummaryOutput, SUMMARY_SCHEMA_HINT)
+        summary.chunk_digests = digests
 
         # Publish structured decisions & constraints to SharedMemory for downstream agents.
         for dec in summary.key_decisions:

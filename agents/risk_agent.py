@@ -5,13 +5,11 @@ from __future__ import annotations
 from typing import List
 
 from agents.base import BaseAutonomousAgent
-from core.demo_engine import demo_extract_risks
 from core.models import (
     ActionExtractionOutput,
     DocumentChunk,
     RiskIssueItem,
     RiskIssuesOutput,
-    SummaryOutput,
 )
 
 RISK_SCHEMA_HINT = """{
@@ -88,7 +86,6 @@ class RiskOpenIssuesAgent(BaseAutonomousAgent):
             namespaces=["decisions", "constraints", "actions", "cross_agent_notes"],
             max_entries_per_ns=20,
         )
-        summary = self.memory.get_artifact("summary")
         actions = self.memory.get_artifact("actions")
         self.log(
             "memory_read",
@@ -96,26 +93,21 @@ class RiskOpenIssuesAgent(BaseAutonomousAgent):
             {"context_chars": len(context_brief)},
         )
 
-        if self.llm.is_demo:
-            assert isinstance(summary, SummaryOutput)
-            assert isinstance(actions, ActionExtractionOutput)
-            output = demo_extract_risks(chunks, summary, actions)
-        else:
-            joined_chunks = "\n\n".join(
-                f"--- CHUNK {c.chunk_id} ({c.section_hint}) ---\n{c.text}" for c in chunks
-            )
-            if len(joined_chunks) > 20000:
-                joined_chunks = joined_chunks[:20000] + "\n...[truncated beyond token budget]..."
-            user_prompt = (
-                "## SHARED MEMORY CONTEXT (FROM SUMMARY AGENT & ACTION AGENT)\n"
-                f"{context_brief}\n\n"
-                "## SOURCE DOCUMENT CHUNKS\n"
-                f"{joined_chunks}\n\n"
-                "Identify Risks, Open Questions, Missing Data, and Assumptions. "
-                "Include cross-agent findings such as unowned critical actions, missing deadlines, or constraint conflicts. "
-                "Assign sequential IDs RSK-01, RSK-02, ... and link affected_refs to ACT-xx / DEC-xx / CON-xx."
-            )
-            output = self.call_llm_validated(user_prompt, RiskIssuesOutput, RISK_SCHEMA_HINT)
+        joined_chunks = "\n\n".join(
+            f"--- CHUNK {c.chunk_id} ({c.section_hint}) ---\n{c.text}" for c in chunks
+        )
+        if len(joined_chunks) > 20000:
+            joined_chunks = joined_chunks[:20000] + "\n...[truncated beyond token budget]..."
+        user_prompt = (
+            "## SHARED MEMORY CONTEXT (FROM SUMMARY AGENT & ACTION AGENT)\n"
+            f"{context_brief}\n\n"
+            "## SOURCE DOCUMENT CHUNKS\n"
+            f"{joined_chunks}\n\n"
+            "Identify Risks, Open Questions, Missing Data, and Assumptions. "
+            "Include cross-agent findings such as unowned critical actions, missing deadlines, or constraint conflicts. "
+            "Assign sequential IDs RSK-01, RSK-02, ... and link affected_refs to ACT-xx / DEC-xx / CON-xx."
+        )
+        output = self.call_llm_validated(user_prompt, RiskIssuesOutput, RISK_SCHEMA_HINT)
 
         if isinstance(actions, ActionExtractionOutput):
             output = _augment_with_cross_agent_checks(output, actions)

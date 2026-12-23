@@ -157,10 +157,9 @@ class TraceEvent(BaseModel):
 class RunMetadata(BaseModel):
     run_id: str
     created_at: str
-    provider: str
-    model: str
-    execution_mode: Literal["live_llm", "demo_fallback"] = "demo_fallback"
-    document_name: str = "Pasted Document"
+    provider: str = "gemini"
+    model: str = "gemini-2.0-flash"
+    document_name: str = "Document"
     word_count: int
     char_count: int
     chunk_count: int

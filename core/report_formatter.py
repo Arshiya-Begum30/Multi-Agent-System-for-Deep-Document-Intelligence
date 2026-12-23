@@ -17,7 +17,7 @@ def report_to_markdown(report: AnalysisReport) -> str:
     lines = [
         f"# Deep Document Intelligence Report — {s.document_title}",
         "",
-        f"- **Run ID:** `{m.run_id}` | **Mode:** `{m.execution_mode}` | **Provider:** `{m.provider}/{m.model}`",
+        f"- **Run ID:** `{m.run_id}` | **Model:** `{m.model}`",
         f"- **Document Type:** {s.document_type} | **Words:** {m.word_count:,} | **Chunks:** {m.chunk_count}",
         f"- **Duration:** {m.total_duration_ms} ms | **Overall Readiness:** **{r.overall_readiness}**",
         "",

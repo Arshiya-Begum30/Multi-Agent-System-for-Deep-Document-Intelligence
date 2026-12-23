@@ -7,8 +7,7 @@ from typing import List, Set
 import networkx as nx
 
 from agents.base import BaseAutonomousAgent
-from core.demo_engine import demo_extract_actions
-from core.models import ActionExtractionOutput, DocumentChunk, SummaryOutput
+from core.models import ActionExtractionOutput, DocumentChunk
 
 ACTION_SCHEMA_HINT = """{
   "tasks": [
@@ -106,32 +105,27 @@ class ActionDependencyAgent(BaseAutonomousAgent):
             namespaces=["decisions", "constraints", "entities", "chunk_facts"],
             max_entries_per_ns=15,
         )
-        summary = self.memory.get_artifact("summary")
         self.log(
             "memory_read",
             "Loaded decisions, constraints, entities, and chunk digests from SharedMemory",
             {"context_chars": len(context_brief)},
         )
 
-        if self.llm.is_demo:
-            assert isinstance(summary, SummaryOutput)
-            output = demo_extract_actions(chunks, summary)
-        else:
-            joined_chunks = "\n\n".join(
-                f"--- CHUNK {c.chunk_id} ({c.section_hint}) ---\n{c.text}" for c in chunks
-            )
-            if len(joined_chunks) > 22000:
-                joined_chunks = joined_chunks[:22000] + "\n...[truncated beyond token budget; rely on chunk digests above]..."
-            user_prompt = (
-                "## SHARED MEMORY CONTEXT (FROM SUMMARY AGENT)\n"
-                f"{context_brief}\n\n"
-                "## SOURCE DOCUMENT CHUNKS\n"
-                f"{joined_chunks}\n\n"
-                "Extract all structured ActionItems with sequential IDs ACT-01, ACT-02, ... "
-                "Map dependencies ONLY to valid ACT-xx IDs (put external approvals/items in external_dependencies). "
-                "Link tasks to DEC-xx IDs where applicable."
-            )
-            output = self.call_llm_validated(user_prompt, ActionExtractionOutput, ACTION_SCHEMA_HINT)
+        joined_chunks = "\n\n".join(
+            f"--- CHUNK {c.chunk_id} ({c.section_hint}) ---\n{c.text}" for c in chunks
+        )
+        if len(joined_chunks) > 22000:
+            joined_chunks = joined_chunks[:22000] + "\n...[truncated beyond token budget; rely on chunk digests above]..."
+        user_prompt = (
+            "## SHARED MEMORY CONTEXT (FROM SUMMARY AGENT)\n"
+            f"{context_brief}\n\n"
+            "## SOURCE DOCUMENT CHUNKS\n"
+            f"{joined_chunks}\n\n"
+            "Extract all structured ActionItems with sequential IDs ACT-01, ACT-02, ... "
+            "Map dependencies ONLY to valid ACT-xx IDs (put external approvals/items in external_dependencies). "
+            "Link tasks to DEC-xx IDs where applicable."
+        )
+        output = self.call_llm_validated(user_prompt, ActionExtractionOutput, ACTION_SCHEMA_HINT)
 
         # Deterministic DAG validation & critical path computation
         output = validate_and_enrich_dag(output)
