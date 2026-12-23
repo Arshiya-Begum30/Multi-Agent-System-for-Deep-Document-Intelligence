@@ -158,8 +158,8 @@ class RunMetadata(BaseModel):
     run_id: str
     created_at: str
     provider: str = "gemini"
-    model: str = "gemini-2.0-flash"
-    document_name: str = "Document"
+    model: str = "gemini-flash-latest"
+    document_name: str = "Uploaded Document"
     word_count: int
     char_count: int
     chunk_count: int

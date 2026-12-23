@@ -1,4 +1,4 @@
-"""Headless CLI runner for the Multi-Agent Deep Document Intelligence system."""
+"""Headless CLI runner for the Gemini Multi-Agent Document Intelligence pipeline."""
 
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ from core.report_formatter import report_to_markdown
 def main() -> None:
     parser = argparse.ArgumentParser(description="Multi-Agent Deep Document Intelligence CLI (Google Gemini)")
     parser.add_argument("input_file", help="Path to a .txt or .md document")
-    parser.add_argument("--api-key", default=None, help="Gemini API key (or set GEMINI_API_KEY)")
     parser.add_argument("--chunk-size", type=int, default=350, help="Target chunk size in words")
     parser.add_argument("--overlap", type=int, default=60, help="Word overlap between consecutive chunks")
     parser.add_argument("--output-json", default=None, help="Write structured JSON report to this path")
@@ -22,7 +21,7 @@ def main() -> None:
 
     text = Path(args.input_file).read_text(encoding="utf-8")
     orchestrator = DocumentIntelligenceOrchestrator(
-        llm_config=LLMConfig(api_key=args.api_key),
+        llm_config=LLMConfig(),
         chunk_size_words=args.chunk_size,
         chunk_overlap_words=args.overlap,
         event_listener=lambda e: print(f"[{e.elapsed_ms:5d}ms] [{e.agent:12s}] {e.event_type.upper():12s} | {e.message}"),

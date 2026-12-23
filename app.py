@@ -1,10 +1,11 @@
-"""Simple Streamlit UI for the Multi-Agent Deep Document Intelligence system."""
+"""Streamlit UI for the Multi-Agent System for Deep Document Intelligence (Google Gemini)."""
 
 from __future__ import annotations
 
 import html
 import io
 import os
+from pathlib import Path
 from typing import Dict, List
 
 import altair as alt
@@ -29,6 +30,32 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+
+def _sync_streamlit_secrets() -> None:
+    """Load GEMINI_API_KEY / GOOGLE_API_KEY / GEMINI_MODEL from Streamlit Secrets when present."""
+    candidate_files = (
+        Path(__file__).resolve().parent / ".streamlit" / "secrets.toml",
+        Path.home() / ".streamlit" / "secrets.toml",
+    )
+    if not any(p.is_file() for p in candidate_files):
+        return
+    for key in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_MODEL"):
+        if os.getenv(key):
+            continue
+        try:
+            if key in st.secrets:
+                val = str(st.secrets[key]).strip()
+                if val:
+                    os.environ[key] = val
+        except Exception:
+            pass
+
+
+_sync_streamlit_secrets()
+
+# ---------------------------------------------------------------------------
+# Styling
+# ---------------------------------------------------------------------------
 CUSTOM_CSS = """
 <style>
 .hero-banner {
@@ -39,17 +66,28 @@ CUSTOM_CSS = """
     margin-bottom: 1.1rem;
     border: 1px solid rgba(148, 163, 184, 0.25);
 }
-.hero-banner h1 { margin: 0 0 0.25rem 0; font-size: 1.7rem; font-weight: 700; color: #ffffff; }
-.hero-banner p { margin: 0; font-size: 0.95rem; color: #cbd5e1; }
+.hero-banner h1 {
+    margin: 0 0 0.28rem 0;
+    font-size: 1.7rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #ffffff;
+}
+.hero-banner p {
+    margin: 0;
+    font-size: 0.95rem;
+    color: #cbd5e1;
+}
 .pill {
     display: inline-block;
-    padding: 0.18rem 0.6rem;
+    padding: 0.2rem 0.62rem;
     border-radius: 999px;
     font-size: 0.78rem;
     font-weight: 600;
     margin-right: 0.35rem;
     margin-bottom: 0.25rem;
     border: 1px solid rgba(148, 163, 184, 0.35);
+    background: rgba(30, 41, 59, 0.08);
 }
 .pill-blue { background: #dbeafe; color: #1e40af; border-color: #93c5fd; }
 .pill-green { background: #dcfce7; color: #166534; border-color: #86efac; }
@@ -60,14 +98,14 @@ CUSTOM_CSS = """
 .card-box {
     border: 1px solid rgba(148, 163, 184, 0.35);
     border-radius: 12px;
-    padding: 0.95rem 1.15rem;
+    padding: 1rem 1.15rem;
     margin-bottom: 0.85rem;
     background: rgba(15, 23, 42, 0.025);
 }
 .trace-row {
     border-left: 3px solid #3b82f6;
     padding: 0.4rem 0.75rem;
-    margin-bottom: 0.4rem;
+    margin-bottom: 0.42rem;
     background: rgba(59, 130, 246, 0.05);
     border-radius: 0 8px 8px 0;
     font-size: 0.88rem;
@@ -92,7 +130,8 @@ def _extract_uploaded_text(uploaded_file) -> str:
             from pypdf import PdfReader
 
             reader = PdfReader(io.BytesIO(raw))
-            return "\n\n".join(p.extract_text() or "" for p in reader.pages).strip()
+            pages = [p.extract_text() or "" for p in reader.pages]
+            return "\n\n".join(pages).strip()
         except Exception as exc:
             st.error(f"Could not extract text from PDF: {exc}")
             return ""
@@ -150,6 +189,14 @@ def _build_action_dag_dot(report: AnalysisReport) -> str:
 
 def _build_orchestration_dot(report: AnalysisReport) -> str:
     stats = report.cross_agent_stats
+    decs = stats.get("decision_count", 0)
+    cons = stats.get("constraint_count", 0)
+    acts = stats.get("action_count", 0)
+    risks = stats.get("risk_issue_count", 0)
+    mem_total = stats.get("memory_entries_total", 0)
+    handoffs = stats.get("memory_handoffs", 0)
+    chunks = report.metadata.chunk_count
+
     return f"""
 digraph Orchestration {{
   rankdir=LR;
@@ -158,22 +205,24 @@ digraph Orchestration {{
   edge [fontname="Helvetica", fontsize=9, color="#475569"];
 
   DOC [shape=note, label="Input Document\\n({report.metadata.word_count:,} words)", fillcolor="#f1f5f9", color="#64748b"];
-  CHK [shape=box, label="Semantic Chunker\\n({report.metadata.chunk_count} chunks)", fillcolor="#e0f2fe", color="#0284c7"];
-  A1  [shape=box, label="Agent 1\\nSummary Agent", fillcolor="#dbeafe", color="#1d4ed8", penwidth=1.8];
-  A2  [shape=box, label="Agent 2\\nAction & Dependency", fillcolor="#dcfce7", color="#15803d", penwidth=1.8];
-  A3  [shape=box, label="Agent 3\\nRisk & Open-Issues", fillcolor="#fef3c7", color="#b45309", penwidth=1.8];
-  MEM [shape=cylinder, label="SharedMemory\\n({stats.get('memory_entries_total', 0)} entries | {stats.get('memory_handoffs', 0)} reads)", fillcolor="#ede9fe", color="#6d28d9", penwidth=2.0];
-  OUT [shape=folder, label="Structured Report", fillcolor="#0f172a", fontcolor="#f8fafc", color="#334155"];
+  CHK [shape=box, label="Semantic Chunker\\n({chunks} overlapping chunks)", fillcolor="#e0f2fe", color="#0284c7"];
+  A1  [shape=box, label="Agent 1\\nSummary Agent\\n(Map-Reduce)", fillcolor="#dbeafe", color="#1d4ed8", penwidth=1.8];
+  A2  [shape=box, label="Agent 2\\nAction & Dependency\\n(DAG Validator)", fillcolor="#dcfce7", color="#15803d", penwidth=1.8];
+  A3  [shape=box, label="Agent 3\\nRisk & Open-Issues\\n(Cross-Agent Audit)", fillcolor="#fef3c7", color="#b45309", penwidth=1.8];
+  MEM [shape=cylinder, label="SharedMemory\\nBlackboard\\n({mem_total} entries | {handoffs} reads)", fillcolor="#ede9fe", color="#6d28d9", penwidth=2.0];
+  OUT [shape=folder, label="Structured Report\\nJSON / Table / CSV", fillcolor="#0f172a", fontcolor="#f8fafc", color="#334155"];
 
-  DOC -> CHK -> A1;
-  A1 -> MEM [label="{stats.get('decision_count', 0)} DEC, {stats.get('constraint_count', 0)} CON", color="#1d4ed8"];
-  MEM -> A2 [label="context", color="#6d28d9", style=dashed];
-  A2 -> MEM [label="{stats.get('action_count', 0)} ACT", color="#15803d"];
+  DOC -> CHK;
+  CHK -> A1 [label="chunks"];
+  A1 -> MEM [label="{decs} DEC, {cons} CON", color="#1d4ed8"];
+  MEM -> A2 [label="context brief", color="#6d28d9", style=dashed];
+  A2 -> MEM [label="{acts} ACT + warns", color="#15803d"];
   MEM -> A3 [label="DEC+CON+ACT", color="#6d28d9", style=dashed];
-  A3 -> MEM [label="{stats.get('risk_issue_count', 0)} RSK", color="#b45309"];
+  A3 -> MEM [label="{risks} RSK", color="#b45309"];
   A1 -> OUT;
   A2 -> OUT;
   A3 -> OUT;
+  MEM -> OUT [style=dotted, label="audit trail"];
 }}
 """
 
@@ -203,103 +252,104 @@ def _cat_pill(cat: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Sidebar (Simple: Gemini API Key + Chunking)
+# Sidebar (minimal & clean — Gemini key loaded automatically once)
 # ---------------------------------------------------------------------------
+llm_cfg = LLMConfig()
+key_ready = llm_cfg.is_live_ready()
+
 with st.sidebar:
-    st.markdown("### Settings")
-    env_key_found = bool(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"))
-    api_key = st.text_input(
-        "Gemini API Key",
-        value="",
-        type="password",
-        help="Leave blank if GEMINI_API_KEY is already set in your environment.",
-    )
-    if env_key_found and not api_key:
-        st.caption("Using `GEMINI_API_KEY` from environment.")
-    elif not api_key:
-        st.caption("Powered by **Google Gemini** (`gemini-2.0-flash`).")
+    st.markdown("### Engine Status")
+    if key_ready:
+        st.success("Google Gemini connected automatically")
+    else:
+        st.error("GEMINI_API_KEY not configured yet")
+        st.caption(
+            "Set `GEMINI_API_KEY` **once** so you never have to enter it again:\n"
+            "- **Local:** create a `.env` file with `GEMINI_API_KEY=your_key`\n"
+            "- **Streamlit Cloud:** App Settings → Secrets → `GEMINI_API_KEY = \"your_key\"`"
+        )
 
     st.markdown("---")
-    st.markdown("### Chunking")
-    chunk_size = st.slider("Chunk size (words)", min_value=150, max_value=700, value=320, step=20)
-    chunk_overlap = st.slider("Chunk overlap (words)", min_value=0, max_value=140, value=50, step=10)
+    st.markdown("### Chunking Settings")
+    chunk_size = st.slider("Target chunk size (words)", min_value=150, max_value=700, value=350, step=25)
+    chunk_overlap = st.slider("Chunk overlap (words)", min_value=0, max_value=140, value=60, step=10)
 
     st.markdown("---")
-    st.markdown("### Agents")
+    st.markdown("### Mandatory Agents")
     st.markdown(
         """
-- **1. Summary Agent** — intent, decisions & constraints
-- **2. Action & Dependency Agent** — tasks, owners, deadlines & DAG
-- **3. Risk & Open-Issues Agent** — risks, questions, missing data & assumptions
+- **1. Summary Agent** — map-reduce rolling memory preserving intent, constraints & decisions
+- **2. Action & Dependency Agent** — structured tasks, owners, deadlines & DAG validation
+- **3. Risk & Open-Issues Agent** — risks, questions, missing data, assumptions & cross-agent audit
         """
     )
 
 # ---------------------------------------------------------------------------
-# Header
+# Hero Header
 # ---------------------------------------------------------------------------
 st.markdown(
     """
 <div class="hero-banner">
   <h1>🧠 Multi-Agent Deep Document Intelligence</h1>
-  <p>Upload or paste a long unstructured document to generate a context-aware summary, structured action dependency graph, and risk audit using three coordinated Google Gemini agents.</p>
+  <p>Powered by Google Gemini — three autonomous agents coordinated over a SharedMemory blackboard turn long unstructured documents into summaries, action dependency graphs, and risk audits.</p>
 </div>
 """,
     unsafe_allow_html=True,
 )
 
 # ---------------------------------------------------------------------------
-# Input Section (Simple: Paste Text or Upload File)
+# Simple Document Input (Upload File or Paste Text)
 # ---------------------------------------------------------------------------
-input_col, info_col = st.columns([2.2, 1.0])
+input_col, preview_col = st.columns([2.3, 1.0])
 
 with input_col:
-    source_mode = st.radio(
-        "Document Input",
-        options=["Paste Text", "Upload File (.txt, .md, .pdf)"],
-        horizontal=True,
+    uploaded = st.file_uploader(
+        "Upload a document (.txt, .md, .pdf, .docx)",
+        type=["txt", "md", "pdf", "docx"],
     )
-    doc_text = ""
-    doc_name = "Document"
+    pasted_text = st.text_area(
+        "Or paste your unstructured document text (500+ words recommended)",
+        height=200,
+        placeholder="Paste a meeting transcript, legal draft, project brief, or policy document...",
+    )
 
-    if source_mode == "Upload File (.txt, .md, .pdf)":
-        uploaded = st.file_uploader("Upload document", type=["txt", "md", "pdf", "docx"])
-        if uploaded is not None:
-            doc_text = _extract_uploaded_text(uploaded)
-            doc_name = uploaded.name
-            with st.expander(f"Preview ({doc_name})", expanded=False):
-                st.text_area("Uploaded text", value=doc_text[:6000], height=200, disabled=True, label_visibility="collapsed")
+    if uploaded is not None:
+        doc_text = _extract_uploaded_text(uploaded)
+        doc_name = uploaded.name
     else:
-        doc_name = st.text_input("Document Title", value="Untitled Document")
-        doc_text = st.text_area(
-            "Paste document text (500+ words recommended)",
-            height=220,
-            placeholder="Paste a meeting transcript, legal draft, project brief, or policy document...",
-        )
+        doc_text = pasted_text
+        doc_name = "Pasted Document"
 
-with info_col:
+with preview_col:
     wc = count_words(doc_text) if doc_text.strip() else 0
     est_chunks = len(chunk_document(doc_text, chunk_size, chunk_overlap)) if doc_text.strip() else 0
-    has_key = bool(api_key.strip() or env_key_found)
     st.markdown('<div class="card-box">', unsafe_allow_html=True)
-    st.metric("Word Count", f"{wc:,}", delta="500+ words ✓" if wc >= 500 else ("Add more text" if wc > 0 else "Waiting"))
+    st.markdown("**Document Status**")
+    st.metric(
+        "Word Count",
+        f"{wc:,}",
+        delta="500+ recommended ✓" if wc >= 500 else ("Add more text" if wc > 0 else "Waiting"),
+    )
     st.metric("Estimated Chunks", est_chunks)
-    if not has_key:
-        st.caption("⚠️ Add your Gemini API key in the sidebar to run.")
+    if key_ready:
+        st.markdown('<span class="pill pill-green">Gemini Key: Ready</span>', unsafe_allow_html=True)
+    else:
+        st.markdown('<span class="pill pill-red">Gemini Key: Missing</span>', unsafe_allow_html=True)
     st.markdown("</div>", unsafe_allow_html=True)
 
     run_clicked = st.button(
         "🚀 Analyze Document",
         type="primary",
         use_container_width=True,
-        disabled=(wc == 0 or not has_key),
+        disabled=(wc == 0 or not key_ready),
     )
 
 # ---------------------------------------------------------------------------
-# Run Orchestrator
+# Pipeline Execution with Live Orchestration Trace
 # ---------------------------------------------------------------------------
 if run_clicked and doc_text.strip():
     live_events: List[TraceEvent] = []
-    with st.status("Running multi-agent analysis...", expanded=True) as status_box:
+    with st.status("Orchestrating autonomous Gemini agents...", expanded=True) as status_box:
         log_placeholder = st.empty()
 
         def _on_event(evt: TraceEvent) -> None:
@@ -311,7 +361,7 @@ if run_clicked and doc_text.strip():
             log_placeholder.markdown("\n\n".join(lines))
 
         orchestrator = DocumentIntelligenceOrchestrator(
-            llm_config=LLMConfig(api_key=api_key or None),
+            llm_config=llm_cfg,
             chunk_size_words=chunk_size,
             chunk_overlap_words=chunk_overlap,
             event_listener=_on_event,
@@ -325,19 +375,20 @@ if run_clicked and doc_text.strip():
                 expanded=False,
             )
         except Exception as exc:
-            status_box.update(label=f"Analysis failed: {exc}", state="error", expanded=True)
-            st.error(f"Error: {exc}")
+            status_box.update(label=f"Orchestration failed: {exc}", state="error", expanded=True)
+            st.error(f"Pipeline error: {exc}")
 
 # ---------------------------------------------------------------------------
-# Results
+# Results Dashboard
 # ---------------------------------------------------------------------------
 report: AnalysisReport | None = st.session_state.get("report")
 
 if report is None:
-    st.info("Enter your Gemini API key in the sidebar, paste or upload a document, and click **Analyze Document**.")
+    st.info("Upload a file or paste your document text above, then click **Analyze Document**.")
     st.stop()
 
 st.markdown("---")
+
 meta = report.metadata
 stats = report.cross_agent_stats
 st.markdown(
@@ -349,86 +400,147 @@ st.markdown(
 )
 
 k1, k2, k3, k4, k5 = st.columns(5)
-k1.metric("Chunks", meta.chunk_count, f"{meta.word_count:,} words")
+k1.metric("Chunks Processed", meta.chunk_count, f"{meta.word_count:,} words")
 k2.metric("Decisions / Constraints", f"{stats['decision_count']} / {stats['constraint_count']}")
-k3.metric("Actions", stats["action_count"], f"{stats['dependency_edges']} dependencies")
-k4.metric("Risks & Issues", stats["risk_issue_count"], f"Critical: {stats['risk_by_severity'].get('Critical', 0)}")
-k5.metric("Memory Handoffs", stats["memory_handoffs"], f"{meta.total_duration_ms} ms")
+k3.metric("Action Items", stats["action_count"], f"{stats['dependency_edges']} dep edge(s)")
+k4.metric("Risks & Open Issues", stats["risk_issue_count"], f"Crit: {stats['risk_by_severity'].get('Critical', 0)}")
+k5.metric("Memory Handoffs", stats["memory_handoffs"], f"{meta.total_duration_ms} ms total")
 
 tab_sum, tab_act, tab_rsk, tab_trace, tab_json = st.tabs(
     [
-        "📝 Summary",
+        "📝 Context-Aware Summary",
         "✅ Actions & Dependencies",
         "⚠️ Risks & Open Issues",
-        "🕸️ Trace & Memory",
-        "📦 JSON & Export",
+        "🕸️ Orchestration Trace & Memory",
+        "📦 Structured JSON & Export",
     ]
 )
 
+# ---------------------------------------------------------------------------
+# Tab 1: Context-Aware Summary Agent
+# ---------------------------------------------------------------------------
 with tab_sum:
     st.markdown("#### Executive Summary")
-    st.markdown(f'<div class="card-box">{html.escape(report.summary.executive_summary)}</div>', unsafe_allow_html=True)
+    st.markdown(
+        f'<div class="card-box">{html.escape(report.summary.executive_summary)}</div>',
+        unsafe_allow_html=True,
+    )
 
     c_left, c_right = st.columns(2)
     with c_left:
-        st.markdown("#### Intent & Goals")
-        for goal in report.summary.intent_and_goals:
-            st.markdown(f"- {goal}")
-        st.markdown("#### Stakeholders")
-        st.markdown(
-            "".join(f'<span class="pill pill-slate">{html.escape(s)}</span>' for s in report.summary.stakeholders)
-            or "None identified",
-            unsafe_allow_html=True,
-        )
+        st.markdown("#### Intent & Core Goals")
+        if report.summary.intent_and_goals:
+            for goal in report.summary.intent_and_goals:
+                st.markdown(f"- {goal}")
+        else:
+            st.caption("No explicit goal statements extracted.")
+
+        st.markdown("#### Stakeholders & Entities")
+        if report.summary.stakeholders:
+            pills_html = "".join(
+                f'<span class="pill pill-slate">{html.escape(s)}</span>'
+                for s in report.summary.stakeholders
+            )
+            st.markdown(pills_html, unsafe_allow_html=True)
+        else:
+            st.caption("No named stakeholders extracted.")
+
     with c_right:
         st.markdown("#### Timeline Highlights")
-        for th in report.summary.timeline_highlights:
-            st.markdown(f"- {th}")
+        if report.summary.timeline_highlights:
+            for th in report.summary.timeline_highlights:
+                st.markdown(f"- {th}")
+        else:
+            st.caption("No explicit dates or milestone timelines detected.")
 
     st.markdown("#### Key Decisions")
     if report.summary.key_decisions:
-        st.dataframe(
-            pd.DataFrame(
-                [
-                    {"ID": d.id, "Decision": d.decision, "Rationale": d.rationale, "Chunks": ", ".join(map(str, d.source_chunks))}
-                    for d in report.summary.key_decisions
-                ]
-            ),
-            use_container_width=True,
-            hide_index=True,
+        dec_df = pd.DataFrame(
+            [
+                {
+                    "ID": d.id,
+                    "Decision": d.decision,
+                    "Rationale": d.rationale,
+                    "Source Chunks": ", ".join(str(c) for c in d.source_chunks),
+                }
+                for d in report.summary.key_decisions
+            ]
         )
+        st.dataframe(dec_df, use_container_width=True, hide_index=True)
+    else:
+        st.caption("No critical decisions identified.")
 
-    st.markdown("#### Constraints")
+    st.markdown("#### Constraints & Guardrails")
     if report.summary.constraints:
-        st.dataframe(
-            pd.DataFrame(
-                [
-                    {"ID": c.id, "Category": c.category, "Constraint": c.description, "Chunks": ", ".join(map(str, c.source_chunks))}
-                    for c in report.summary.constraints
-                ]
-            ),
-            use_container_width=True,
-            hide_index=True,
+        con_df = pd.DataFrame(
+            [
+                {
+                    "ID": c.id,
+                    "Category": c.category,
+                    "Constraint": c.description,
+                    "Source Chunks": ", ".join(str(x) for x in c.source_chunks),
+                }
+                for c in report.summary.constraints
+            ]
         )
+        st.dataframe(con_df, use_container_width=True, hide_index=True)
+    else:
+        st.caption("No hard constraints identified.")
 
-    with st.expander(f"Rolling Chunk Digests ({len(report.summary.chunk_digests)})", expanded=False):
+    with st.expander(f"Rolling Memory Chunk Digests ({len(report.summary.chunk_digests)} chunks)", expanded=False):
+        st.caption("Shows how Agent 1 incrementally processed the long document using semantic chunking + rolling memory.")
         for dg in report.summary.chunk_digests:
-            st.markdown(f"**Chunk {dg.chunk_id}** — *{dg.section_hint}* ({dg.word_count} words)\n\n{dg.summary}")
+            st.markdown(
+                f"**Chunk {dg.chunk_id}** — *{dg.section_hint}* ({dg.word_count} words)\n\n"
+                f"{dg.summary}"
+            )
+            if dg.key_entities:
+                st.caption("Entities: " + ", ".join(dg.key_entities))
             st.markdown("---")
 
+# ---------------------------------------------------------------------------
+# Tab 2: Action & Dependency Extraction Agent
+# ---------------------------------------------------------------------------
 with tab_act:
     actions_df = actions_to_dataframe(report)
     if actions_df.empty:
-        st.warning("No action items extracted.")
+        st.warning("No structured action items were extracted from this document.")
     else:
+        f1, f2, f3 = st.columns(3)
+        prio_filter = f1.multiselect(
+            "Priority",
+            options=["Critical", "High", "Medium", "Low"],
+            default=["Critical", "High", "Medium", "Low"],
+        )
+        status_filter = f2.multiselect(
+            "Status",
+            options=sorted(actions_df["Status"].unique().tolist()),
+            default=sorted(actions_df["Status"].unique().tolist()),
+        )
+        owner_filter = f3.multiselect(
+            "Owner",
+            options=sorted(actions_df["Owner"].unique().tolist()),
+            default=[],
+            placeholder="All owners",
+        )
+
+        filtered = actions_df[
+            actions_df["Priority"].isin(prio_filter) & actions_df["Status"].isin(status_filter)
+        ]
+        if owner_filter:
+            filtered = filtered[filtered["Owner"].isin(owner_filter)]
+
         if report.actions.critical_path:
-            st.success("**Critical Path:** " + " → ".join(report.actions.critical_path))
+            st.success("**Critical Path (Topological Longest Chain):** " + " → ".join(report.actions.critical_path))
+
         if report.actions.dependency_warnings:
-            with st.expander(f"Warnings ({len(report.actions.dependency_warnings)})", expanded=True):
+            with st.expander(f"DAG & Ownership Warnings ({len(report.actions.dependency_warnings)})", expanded=True):
                 for w in report.actions.dependency_warnings:
                     st.markdown(f"- ⚠️ {w}")
 
-        st.dataframe(actions_df, use_container_width=True, hide_index=True)
+        st.markdown("#### Structured Action Items Table")
+        st.dataframe(filtered, use_container_width=True, hide_index=True)
+
         st.download_button(
             "Download Actions CSV",
             data=dataframe_to_csv_bytes(actions_df),
@@ -436,12 +548,15 @@ with tab_act:
             mime="text/csv",
         )
 
-        col_dag, col_bar = st.columns([1.4, 1.0])
+        col_dag, col_bar = st.columns([1.45, 1.0])
         with col_dag:
-            st.markdown("#### Dependency Graph")
-            st.graphviz_chart(_build_action_dag_dot(report), use_container_width=True)
+            st.markdown("#### Action Dependency Graph (Critical Path Highlighted)")
+            try:
+                st.graphviz_chart(_build_action_dag_dot(report), use_container_width=True)
+            except Exception as exc:
+                st.caption(f"Graphviz view unavailable: {exc}")
         with col_bar:
-            st.markdown("#### By Priority & Ownership")
+            st.markdown("#### Tasks by Priority & Ownership")
             chart_df = actions_df.copy()
             chart_df["Ownership"] = chart_df["Owner Explicit"].map({True: "Named Owner", False: "Unassigned"})
             bar = (
@@ -449,28 +564,32 @@ with tab_act:
                 .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
                 .encode(
                     x=alt.X("Priority:N", sort=["Critical", "High", "Medium", "Low"]),
-                    y=alt.Y("count():Q", title="Tasks"),
+                    y=alt.Y("count():Q", title="Task Count"),
                     color=alt.Color(
                         "Ownership:N",
                         scale=alt.Scale(domain=["Named Owner", "Unassigned"], range=["#2563eb", "#f59e0b"]),
                     ),
                     tooltip=["Priority", "Ownership", "count()"],
                 )
-                .properties(height=260)
+                .properties(height=280)
             )
             st.altair_chart(bar, use_container_width=True)
 
+# ---------------------------------------------------------------------------
+# Tab 3: Risk & Open-Issues Agent
+# ---------------------------------------------------------------------------
 with tab_rsk:
     st.markdown(
-        _readiness_pill(report.risks.overall_readiness) + f" &nbsp; {html.escape(report.risks.summary_assessment)}",
+        _readiness_pill(report.risks.overall_readiness)
+        + f" &nbsp; {html.escape(report.risks.summary_assessment)}",
         unsafe_allow_html=True,
     )
     risks_df = risks_to_dataframe(report)
     if risks_df.empty:
-        st.success("No risks or open issues flagged.")
+        st.success("No major risks, missing data, or open questions flagged.")
     else:
-        c1, c2 = st.columns(2)
-        with c1:
+        c_chart1, c_chart2 = st.columns(2)
+        with c_chart1:
             st.markdown("#### Issues by Category")
             cat_chart = (
                 alt.Chart(risks_df)
@@ -488,11 +607,12 @@ with tab_rsk:
                     ),
                     tooltip=["Category", "Severity", "count()"],
                 )
-                .properties(height=230)
+                .properties(height=240)
             )
             st.altair_chart(cat_chart, use_container_width=True)
-        with c2:
-            st.markdown("#### Severity × Likelihood")
+
+        with c_chart2:
+            st.markdown("#### Severity × Likelihood Heatmap")
             heat = (
                 alt.Chart(risks_df)
                 .mark_rect()
@@ -502,7 +622,7 @@ with tab_rsk:
                     color=alt.Color("count():Q", scale=alt.Scale(scheme="orangered"), title="Issues"),
                     tooltip=["Severity", "Likelihood", "count()"],
                 )
-                .properties(height=230)
+                .properties(height=240)
             )
             text_layer = (
                 alt.Chart(risks_df)
@@ -515,14 +635,36 @@ with tab_rsk:
             )
             st.altair_chart(heat + text_layer, use_container_width=True)
 
-        view_mode = st.radio("View", ["Table", "Cards"], horizontal=True)
-        if view_mode == "Table":
-            st.dataframe(risks_df, use_container_width=True, hide_index=True)
+        rf1, rf2 = st.columns(2)
+        cat_filter = rf1.multiselect(
+            "Filter Category",
+            options=sorted(risks_df["Category"].unique().tolist()),
+            default=sorted(risks_df["Category"].unique().tolist()),
+        )
+        sev_filter = rf2.multiselect(
+            "Filter Severity",
+            options=["Critical", "High", "Medium", "Low"],
+            default=["Critical", "High", "Medium", "Low"],
+        )
+
+        view_mode = st.radio("Display Format", ["Structured Table", "Detailed Cards"], horizontal=True)
+        filtered_items = [
+            it for it in report.risks.items if it.category in cat_filter and it.severity in sev_filter
+        ]
+        if view_mode == "Structured Table":
+            st.dataframe(
+                risks_df[risks_df["Category"].isin(cat_filter) & risks_df["Severity"].isin(sev_filter)],
+                use_container_width=True,
+                hide_index=True,
+            )
         else:
-            for item in report.risks.items:
-                refs_html = "".join(f'<span class="pill pill-slate">{html.escape(r)}</span>' for r in item.affected_refs)
+            for item in filtered_items:
+                refs_html = "".join(
+                    f'<span class="pill pill-slate">{html.escape(r)}</span>'
+                    for r in item.affected_refs
+                )
                 quote_html = (
-                    f'<div class="small-muted"><em>“{html.escape(item.evidence_quote)}”</em></div>'
+                    f'<div class="small-muted"><em>Evidence: “{html.escape(item.evidence_quote)}”</em></div>'
                     if item.evidence_quote
                     else ""
                 )
@@ -532,7 +674,7 @@ with tab_rsk:
   <div><strong>{html.escape(item.id)} — {html.escape(item.title)}</strong></div>
   <div style="margin:0.35rem 0;">{_cat_pill(item.category)}{_sev_pill(item.severity)}<span class="pill pill-slate">Likelihood: {html.escape(item.likelihood)}</span>{refs_html}</div>
   <div>{html.escape(item.description)}</div>
-  <div class="small-muted" style="margin-top:0.35rem;"><strong>Mitigation:</strong> {html.escape(item.suggested_mitigation)} | <strong>Owner:</strong> {html.escape(item.owner_to_resolve)}</div>
+  <div class="small-muted" style="margin-top:0.35rem;"><strong>Impact:</strong> {html.escape(item.impact)} | <strong>Mitigation:</strong> {html.escape(item.suggested_mitigation)} | <strong>Owner:</strong> {html.escape(item.owner_to_resolve)}</div>
   {quote_html}
 </div>
 """,
@@ -540,62 +682,107 @@ with tab_rsk:
                 )
 
         st.download_button(
-            "Download Risks CSV",
+            "Download Risks & Issues CSV",
             data=dataframe_to_csv_bytes(risks_df),
             file_name=f"risks_{meta.run_id}.csv",
             mime="text/csv",
         )
 
+# ---------------------------------------------------------------------------
+# Tab 4: Live Orchestration Trace & Shared-Memory Inspector
+# ---------------------------------------------------------------------------
 with tab_trace:
-    st.markdown("#### Agent Coordination Flow")
-    st.graphviz_chart(_build_orchestration_dot(report), use_container_width=True)
+    st.markdown("#### Multi-Agent Coordination & Context-Sharing Architecture")
+    st.caption(
+        "Live flow showing how each autonomous agent publishes and consumes structured context via the SharedMemory blackboard."
+    )
+    try:
+        st.graphviz_chart(_build_orchestration_dot(report), use_container_width=True)
+    except Exception as exc:
+        st.caption(f"Architecture diagram unavailable: {exc}")
 
-    st.markdown("#### Execution Trace")
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Total Memory Entries", stats.get("memory_entries_total", 0))
+    m2.metric("Entries Consumed Downstream", stats.get("memory_handoffs", 0))
+    m3.metric("Action → Decision Links", stats.get("cross_links_action_to_decision", 0))
+    m4.metric("Risk → Artifact Links", stats.get("cross_links_risk_to_artifacts", 0))
+
+    st.markdown("#### Live Agent Execution Trace")
+    agent_opts = sorted({t.agent for t in report.trace})
+    sel_agents = st.multiselect("Filter by Agent", options=agent_opts, default=agent_opts)
     for evt in report.trace:
+        if evt.agent not in sel_agents:
+            continue
+        css_cls = f"trace-row trace-{evt.event_type}"
         st.markdown(
-            f'<div class="trace-row trace-{evt.event_type}">'
+            f'<div class="{css_cls}">'
             f'<strong>#{evt.step}</strong> &nbsp;<code>{evt.elapsed_ms:4d}ms</code> &nbsp;'
             f'<strong>[{html.escape(evt.agent)}]</strong> &nbsp;'
             f'<span class="pill pill-slate">{html.escape(evt.event_type)}</span> '
-            f'{html.escape(evt.message)}</div>',
+            f'{html.escape(evt.message)}'
+            f"</div>",
             unsafe_allow_html=True,
         )
 
-    st.markdown("#### SharedMemory Blackboard")
-    mem_df = pd.DataFrame(
-        [
-            {
-                "ID": e.id,
-                "Namespace": e.namespace,
-                "Author": e.author_agent,
-                "Key": e.key,
-                "Content": e.content,
-                "Consumed By": ", ".join(e.consumed_by) if e.consumed_by else "—",
-            }
-            for e in report.memory_snapshot
-        ]
-    )
+    st.markdown("#### SharedMemory Blackboard Inspector")
+    mem_rows = [
+        {
+            "ID": e.id,
+            "Namespace": e.namespace,
+            "Author Agent": e.author_agent,
+            "Key": e.key,
+            "Content": e.content,
+            "Chunks": ", ".join(str(c) for c in e.source_chunks) if e.source_chunks else "—",
+            "Consumed By (Downstream)": ", ".join(e.consumed_by) if e.consumed_by else "Not read yet",
+            "Time": e.timestamp,
+        }
+        for e in report.memory_snapshot
+    ]
+    mem_df = pd.DataFrame(mem_rows)
     if not mem_df.empty:
-        only_shared = st.checkbox("Show only cross-agent handoffs", value=False)
-        st.dataframe(
-            mem_df[mem_df["Consumed By"] != "—"] if only_shared else mem_df,
-            use_container_width=True,
-            hide_index=True,
+        mf1, mf2 = st.columns(2)
+        ns_sel = mf1.multiselect(
+            "Filter Namespace",
+            options=sorted(mem_df["Namespace"].unique().tolist()),
+            default=sorted(mem_df["Namespace"].unique().tolist()),
         )
+        only_shared = mf2.checkbox("Show only cross-agent handoffs (consumed downstream)", value=False)
+        mem_filtered = mem_df[mem_df["Namespace"].isin(ns_sel)]
+        if only_shared:
+            mem_filtered = mem_filtered[mem_filtered["Consumed By (Downstream)"] != "Not read yet"]
+        st.dataframe(mem_filtered, use_container_width=True, hide_index=True)
 
+        ns_chart = (
+            alt.Chart(mem_df)
+            .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4, color="#6d28d9")
+            .encode(
+                x=alt.X("Namespace:N", sort="-y"),
+                y=alt.Y("count():Q", title="Entries"),
+                tooltip=["Namespace", "Author Agent", "count()"],
+            )
+            .properties(height=220)
+        )
+        st.altair_chart(ns_chart, use_container_width=True)
+
+# ---------------------------------------------------------------------------
+# Tab 5: Structured JSON & Export
+# ---------------------------------------------------------------------------
 with tab_json:
+    st.markdown("#### Download Unified Outputs")
     d1, d2, d3, d4 = st.columns(4)
+    full_json = report.model_dump_json(indent=2)
+    md_text = report_to_markdown(report)
     d1.download_button(
-        "⬇️ Full JSON",
-        data=report.model_dump_json(indent=2).encode("utf-8"),
-        file_name=f"report_{meta.run_id}.json",
+        "⬇️ Full Report JSON",
+        data=full_json.encode("utf-8"),
+        file_name=f"document_intelligence_{meta.run_id}.json",
         mime="application/json",
         use_container_width=True,
     )
     d2.download_button(
-        "⬇️ Markdown",
-        data=report_to_markdown(report).encode("utf-8"),
-        file_name=f"report_{meta.run_id}.md",
+        "⬇️ Markdown Report",
+        data=md_text.encode("utf-8"),
+        file_name=f"document_intelligence_{meta.run_id}.md",
         mime="text/markdown",
         use_container_width=True,
     )
@@ -614,12 +801,23 @@ with tab_json:
         use_container_width=True,
     )
 
-    section = st.selectbox("Inspect", ["Full Report", "Summary", "Actions", "Risks", "SharedMemory"])
+    section = st.selectbox(
+        "Inspect JSON Payload",
+        options=[
+            "Full Unified Report",
+            "Summary Only",
+            "Actions & Dependencies Only",
+            "Risks & Open Issues Only",
+            "SharedMemory Snapshot",
+            "Trace Events",
+        ],
+    )
     payload_map: Dict[str, object] = {
-        "Full Report": report.model_dump(),
-        "Summary": report.summary.model_dump(),
-        "Actions": report.actions.model_dump(),
-        "Risks": report.risks.model_dump(),
-        "SharedMemory": [e.model_dump() for e in report.memory_snapshot],
+        "Full Unified Report": report.model_dump(),
+        "Summary Only": report.summary.model_dump(),
+        "Actions & Dependencies Only": report.actions.model_dump(),
+        "Risks & Open Issues Only": report.risks.model_dump(),
+        "SharedMemory Snapshot": [e.model_dump() for e in report.memory_snapshot],
+        "Trace Events": [t.model_dump() for t in report.trace],
     }
     st.json(payload_map[section], expanded=False)

@@ -44,7 +44,7 @@ class BaseAutonomousAgent(ABC):
         """Invoke LLM expecting JSON that validates cleanly against a Pydantic model."""
         self.log(
             "llm_call",
-            f"Calling Gemini ({self.llm.config.model}) for {model_cls.__name__}",
+            f"Calling {self.llm.config.resolved_provider()}/{self.llm.config.resolved_model()} for {model_cls.__name__}",
             {"prompt_chars": len(user_prompt)},
         )
         raw_dict, _ = self.llm.generate_json(

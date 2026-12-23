@@ -21,6 +21,7 @@ ENV/
 .env
 .env.local
 .env.*.local
+.streamlit/secrets.toml
 
 # Generated local reports
 report.json

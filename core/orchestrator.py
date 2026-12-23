@@ -1,4 +1,4 @@
-"""Central Orchestration Layer coordinating autonomous agents via SharedMemory."""
+"""Central Orchestration Layer coordinating autonomous Gemini agents via SharedMemory."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from agents.action_agent import ActionDependencyAgent
 from agents.risk_agent import RiskOpenIssuesAgent
 from agents.summary_agent import ContextAwareSummaryAgent
 from core.chunker import chunk_document, count_words
-from core.llm_client import LLMClient, LLMClientError, LLMConfig
+from core.llm_client import LLMClient, LLMConfig
 from core.memory import SharedMemory
 from core.models import AnalysisReport, RunMetadata, TraceEvent
 
@@ -61,7 +61,7 @@ class DocumentIntelligenceOrchestrator:
             self.event_listener(evt)
         return evt
 
-    def analyze(self, document_text: str, document_name: str = "Document") -> AnalysisReport:
+    def analyze(self, document_text: str, document_name: str = "Uploaded Document") -> AnalysisReport:
         clean_text = (document_text or "").strip()
         if not clean_text:
             raise ValueError("Input document is empty. Please paste text or upload a document.")
@@ -78,7 +78,7 @@ class DocumentIntelligenceOrchestrator:
         self._emit(
             "Orchestrator",
             "orchestrator",
-            f"Initialized run {run_id} (Google Gemini: {self.llm_config.model})",
+            f"Initialized run {run_id} (Google Gemini: {self.llm_config.resolved_model()})",
             {"run_id": run_id, "word_count": word_count},
         )
 
@@ -100,31 +100,30 @@ class DocumentIntelligenceOrchestrator:
             },
         )
 
-        try:
-            trace_cb = lambda agent, etype, msg, det: self._emit(agent, etype, msg, det)
+        trace_cb = lambda agent, etype, msg, det: self._emit(agent, etype, msg, det)
 
-            # Agent 1: Context-Aware Summary Agent
-            self._emit("Orchestrator", "orchestrator", "Dispatching Agent 1 → ContextAwareSummaryAgent")
-            summary_agent = ContextAwareSummaryAgent(llm_client, memory, trace_cb=trace_cb)
-            summary = summary_agent.run(chunks=chunks, full_text=clean_text, doc_name=document_name)
+        # Agent 1: Context-Aware Summary Agent
+        self._emit("Orchestrator", "orchestrator", "Dispatching Agent 1 → ContextAwareSummaryAgent")
+        summary_agent = ContextAwareSummaryAgent(llm_client, memory, trace_cb=trace_cb)
+        summary = summary_agent.run(chunks=chunks, full_text=clean_text, doc_name=document_name)
 
-            # Agent 2: Action & Dependency Extraction Agent
-            self._emit("Orchestrator", "orchestrator", "Dispatching Agent 2 → ActionDependencyAgent (SharedMemory handoff)")
-            action_agent = ActionDependencyAgent(llm_client, memory, trace_cb=trace_cb)
-            actions = action_agent.run(chunks=chunks, full_text=clean_text)
+        # Agent 2: Action & Dependency Extraction Agent (reads Agent 1's shared memory)
+        self._emit("Orchestrator", "orchestrator", "Dispatching Agent 2 → ActionDependencyAgent (with SharedMemory handoff)")
+        action_agent = ActionDependencyAgent(llm_client, memory, trace_cb=trace_cb)
+        actions = action_agent.run(chunks=chunks, full_text=clean_text)
 
-            # Agent 3: Risk & Open-Issues Agent
-            self._emit("Orchestrator", "orchestrator", "Dispatching Agent 3 → RiskOpenIssuesAgent (SharedMemory handoff)")
-            risk_agent = RiskOpenIssuesAgent(llm_client, memory, trace_cb=trace_cb)
-            risks = risk_agent.run(chunks=chunks, full_text=clean_text)
-        except LLMClientError as exc:
-            self._emit("Orchestrator", "error", f"Gemini API call failed: {exc}")
-            raise
+        # Agent 3: Risk & Open-Issues Agent (reads Agent 1 + Agent 2 shared memory)
+        self._emit("Orchestrator", "orchestrator", "Dispatching Agent 3 → RiskOpenIssuesAgent (with SharedMemory handoff)")
+        risk_agent = RiskOpenIssuesAgent(llm_client, memory, trace_cb=trace_cb)
+        risks = risk_agent.run(chunks=chunks, full_text=clean_text)
 
         total_ms = int((time.perf_counter_ns() - self._start_ns) / 1_000_000)
 
+        # Cross-agent analytics & coordination stats
         memory_entries = memory.snapshot()
         edges = sum(len(t.dependencies) for t in actions.tasks)
+        cross_links_task_to_dec = sum(len(t.linked_decision_ids) for t in actions.tasks)
+        cross_links_risk_to_refs = sum(len(r.affected_refs) for r in risks.items)
         risk_by_cat: Dict[str, int] = {}
         risk_by_sev: Dict[str, int] = {}
         for item in risks.items:
@@ -145,8 +144,8 @@ class DocumentIntelligenceOrchestrator:
             "memory_entries_total": len(memory_entries),
             "memory_by_namespace": memory.stats(),
             "memory_handoffs": sum(1 for e in memory_entries if e.consumed_by),
-            "cross_links_action_to_decision": sum(len(t.linked_decision_ids) for t in actions.tasks),
-            "cross_links_risk_to_artifacts": sum(len(r.affected_refs) for r in risks.items),
+            "cross_links_action_to_decision": cross_links_task_to_dec,
+            "cross_links_risk_to_artifacts": cross_links_risk_to_refs,
         }
 
         self._emit(
@@ -159,8 +158,8 @@ class DocumentIntelligenceOrchestrator:
         metadata = RunMetadata(
             run_id=run_id,
             created_at=datetime.now(timezone.utc).isoformat(),
-            provider="gemini",
-            model=self.llm_config.model,
+            provider=self.llm_config.resolved_provider(),
+            model=self.llm_config.resolved_model(),
             document_name=document_name,
             word_count=word_count,
             char_count=char_count,
