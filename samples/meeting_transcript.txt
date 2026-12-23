@@ -1,0 +1,44 @@
+Project Helios Q1 Launch Readiness & Architecture War-Room Transcript
+
+Date: January 14, 2026
+Location: Hybrid — San Francisco HQ / Zoom Bridge
+Facilitator: Maya Chen (VP Product)
+Attendees: David Park (Principal Architect), Priya Nair (Security Lead), Carlos Rivera (Legal Counsel), Hannah Brooks (Engineering Manager), Omar Hassan (Finance Partner), Rachel Kim (Customer Success Lead)
+
+Opening & Objective
+
+Maya Chen (VP Product): Thanks everyone for joining on short notice. Our primary goal today is to confirm whether Project Helios — our multi-tenant enterprise analytics platform — can hit the March 31, 2026 general availability deadline without violating our SOC 2 Type II or GDPR commitments. Executive leadership approved the Q1 marketing campaign last Friday, so any slip beyond April 7 will trigger roughly $180,000 in non-refundable event spend.
+
+David Park (Principal Architect): I want to give the unvarnished engineering picture first. Core ingestion pipelines and the query optimizer are complete and hitting p95 latency of 380ms against our 500ms SLA target. However, the multi-region failover drill has not yet been executed on production-sized data. We decided last sprint to switch the event bus from self-managed Kafka to managed AWS MSK to reduce operational toil, and that migration is about 80% done.
+
+Hannah Brooks (Engineering Manager): I will complete the AWS MSK cutover in staging by January 23, 2026, and David Park will run the multi-region failover drill immediately after staging cutover completes, targeting January 30. One concern is that our legacy customer webhook relay is still coupled to the old Kafka topic schema. If we cut over blindly, we risk silent event drops for our six pilot customers.
+
+Priya Nair (Security Lead): Speaking of pilot customers, Security cannot approve GA until three critical gates close. First, tenant-level encryption keys must rotate automatically every 90 days via KMS rather than sitting in static environment variables. Second, the external penetration test report is still pending review; the vendor promised final remediation verification by February 10, 2026. Third, we discovered during audit prep that anonymization logs retained raw IP addresses for 45 days instead of the 14-day maximum mandated by our internal privacy posture.
+
+Maya Chen (VP Product): That is a hard stop. We are formally deciding today that zero static encryption keys are permitted in production at launch, and raw IP retention must drop to 14 days before pilot onboarding expands. Who owns fixing the log retention policy?
+
+Hannah Brooks (Engineering Manager): My team will update the log retention TTL to 14 days and purge historical IP records by January 21, 2026. Priya Nair will verify the purge job and sign off on the automated KMS key rotation config after the staging fix lands, no later than February 6.
+
+Legal, Contractual & Data Residency Constraints
+
+Carlos Rivera (Legal Counsel): From a legal standpoint, our largest EU design partner, NordBank AG, sent redlines yesterday demanding strict EU-only data residency in Frankfurt and a 24-hour breach notification SLA instead of our standard 72 hours. Right now our Master Services Agreement template specifies 72 hours. It is still an open question whether Engineering can support a 24-hour notification window with our current on-call paging infrastructure, and we have not decided whether to grant custom SLAs to design partners.
+
+David Park (Principal Architect): EU-only data residency is feasible technically, assuming our telemetry subprocessor supports regional routing without sending metadata to US East. Right now we are assuming the subprocessor honors regional isolation, but nobody has pulled the signed DPA addendum to verify. We also do not have baseline cost numbers for duplicating the Frankfurt analytics cluster.
+
+Omar Hassan (Finance Partner): That hits my budget cap directly. Our Q1 infrastructure budget for Project Helios is strictly capped at $120,000 per month. Spinning up an active-active Frankfurt cluster will likely add $34,000 per month, though that is still a rough estimate pending vendor quotes. Any spend above $120,000 per month requires CFO sign-off. Also, exact per-seat enterprise pricing for the AI Copilot add-on is still TBD, so Finance cannot finalize the Q1 revenue forecast yet.
+
+Carlos Rivera (Legal Counsel): I will draft the NordBank EU data residency addendum and review the subprocessor DPA after Finance confirms the regional cluster cost estimate, targeting February 14, 2026. We should also decide by January 28 whether 24-hour breach notification becomes an exception solely for NordBank or a global policy update.
+
+Customer Readiness, Staffing & Open Questions
+
+Rachel Kim (Customer Success Lead): Pilot onboarding starts February 16 for twelve enterprise accounts. Right now we are missing the updated admin migration guide and automated billing reconciliation tests. If customers migrate off our v1 API without the reconciliation check, there is a high risk of duplicate invoice charges during the first billing cycle.
+
+Maya Chen (VP Product): Good catch. We need someone to own the legacy webhook relay refactor and someone to write the admin migration guide. Wait — neither task has an owner yet because our senior backend engineer is out on parental leave until February 2. Should we pull a contractor in to absorb the webhook refactor, or defer legacy webhook support to v1.1?
+
+Hannah Brooks (Engineering Manager): Deferring legacy webhooks breaks backward compatibility for two of the six pilot accounts, so we cannot silently drop it. We need a staffing decision from Maya Chen and Omar Hassan by Friday, January 16.
+
+Rachel Kim (Customer Success Lead): Also, please clarify what the official fallback plan is if the external penetration test uncovers a High or Critical finding on February 10. Do we slip the March 31 GA date, or launch behind a feature flag excluding the affected enterprise modules?
+
+Summary of Agreed Decisions & Next Sync
+
+Maya Chen (VP Product): To recap our confirmed decisions: (1) we adopt managed AWS MSK and require zero static KMS keys in production; (2) raw IP retention drops from 45 days to 14 days; (3) total Q1 infrastructure spend remains capped at $120,000 per month pending CFO escalation; and (4) we will reconvene on January 22, 2026 to review MSK staging cutover results, contractor budget approval, and the NordBank SLA decision. Action owners, please share your milestone trackers in the shared workspace by Monday EOD.

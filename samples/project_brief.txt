@@ -1,0 +1,58 @@
+PROJECT BRIEF: ENTERPRISE BILLING & METERING MIGRATION TO CLOUD-NATIVE ARCHITECTURE
+
+Document ID: PB-2026-014
+Sponsor: Priya Deshmukh (CFO) & Marcus Vance (CTO)
+Target Completion: June 30, 2026
+Status: Draft — Pending Steering Committee Review
+
+1. Executive Intent & Strategic Objectives
+
+Our company currently processes $84M in annual recurring revenue through a ten-year-old monolithic billing engine hosted in a single on-premise data center. The primary objective of this project is to migrate usage metering, invoice generation, dunning workflows, and tax calculation to a cloud-native microservices platform with zero-downtime cutover before the legacy hardware lease expires on July 15, 2026.
+
+Success metrics include: (a) reducing monthly invoice close cycle from 6 business days to under 24 hours; (b) supporting real-time usage-based pricing for AI API products; (c) maintaining 99.99% billing ingestion availability; and (d) achieving zero revenue leakage during dual-run reconciliation.
+
+2. Scope & Hard Constraints
+
+In Scope:
+- Real-time event metering service deployed on Kubernetes across two cloud regions.
+- Automated tax calculation integration with Avalara and Stripe Tax parity evaluation.
+- Historical ledger migration covering 36 months of customer invoices and credit memos.
+- Finance reconciliation dashboard with automated discrepancy alerts above $50.
+
+Out of Scope:
+- Redesigning the customer-facing pricing page or marketing checkout flows.
+- Migrating archived PDFs older than 7 years (remains in cold object storage).
+- Changing ERP accounting vendor (NetSuite integration must remain intact).
+
+Hard Constraints:
+- Total project budget is strictly capped at $650,000 including contractor spend and parallel cloud infrastructure costs during dual-run.
+- Zero-downtime cutover is mandatory; customer billing APIs cannot experience more than 5 seconds of degraded write latency.
+- All payment metadata must remain PCI-DSS Level 1 compliant, and raw card numbers must never enter the metering pipeline.
+- Code freeze for fiscal Q2 audit occurs on June 15, 2026, leaving a narrow 15-day hypercare window before lease expiration.
+
+3. Workstreams, Milestones & Key Dependencies
+
+Phase 1 — Discovery & Schema Mapping (Target: February 20, 2026):
+Data Engineering will audit the legacy Oracle billing schema and produce a canonical data migration blueprint. Security Team must complete PCI-DSS boundary review of the proposed Kafka ingestion cluster before any production event mirroring begins. We are assuming legacy stored procedures have no undocumented side effects affecting tax exemptions, though the original architect left the company two years ago.
+
+Phase 2 — Core Platform Build & ERP Adapter (Target: April 17, 2026):
+Platform Team will build the idempotent metering pipeline and automated retry queue after Phase 1 schema mapping is finalized. Finance Systems Team needs to update the NetSuite connector to ingest batched journal entries from the new ledger schema. Contractor budget approval is required from Procurement by February 6, 2026 to staff two senior Go engineers for this phase.
+
+Phase 3 — Shadow Dual-Run & Reconciliation (Target: May 29, 2026):
+Once the ERP adapter and metering pipeline pass integration testing, SRE will run 30 days of shadow dual-run mirroring 100% of production usage traffic into both legacy and cloud engines. QA Team must reconcile every invoice variance exceeding $0.01 before Steering Committee grants cutover authorization.
+
+Phase 4 — Phased Cutover & Lease Decommission (Target: June 30, 2026):
+Customer cutover will execute in three waves: internal test accounts, SMB self-serve accounts (15% of ARR), and enterprise annual contracts (85% of ARR). Decommissioning the on-premise rack is strictly blocked until two consecutive monthly closes reconcile cleanly in NetSuite.
+
+4. Assumptions, Missing Data & Key Risks
+
+Missing Data & Unresolved Questions:
+- Exact historical peak events-per-second (EPS) during Black Friday and end-of-quarter surges are not yet documented; load testing targets currently use a rough estimate of 12,000 EPS.
+- Tax exemption certificates for roughly 430 European and Canadian accounts are stored in scattered email threads rather than the legacy database. Who owns digitizing and validating these certificates?
+- It remains unclear whether Stripe Tax or Avalara offers lower total cost of ownership at our projected transaction volume; vendor pricing comparisons are [TBD — Pending RFP Responses].
+
+Known Risks:
+- Single Point of Failure Risk: Only one staff DBA knows the legacy Oracle failover scripts, creating severe schedule risk if that individual is unavailable during shadow cutover.
+- Lease Penalty Exposure: If cutover slips past July 15, 2026, the data center vendor charges a mandatory 6-month renewal penalty of $210,000.
+- Dual-Run Cost Overrun: Running mirrored workloads for longer than 30 days may breach the $650,000 project budget cap unless automated teardown scripts are implemented.
+- Reconciliation Delay: Undocumented legacy rounding rules could trigger hundreds of false-positive discrepancies during dual-run, delaying CFO sign-off.

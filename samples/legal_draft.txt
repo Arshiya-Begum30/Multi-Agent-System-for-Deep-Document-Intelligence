@@ -1,0 +1,46 @@
+DRAFT MASTER SERVICES AGREEMENT & DATA PROCESSING ADDENDUM (INTERNAL REDLINE)
+
+Document Status: Pre-Execution Legal Draft — Confidential
+Parties: AetherCloud Systems Inc. ("Provider") and Meridian Health Network LLC ("Customer")
+Effective Date: [TBD — Pending Security Sign-Off]
+Draft Prepared By: Legal Counsel & Procurement Working Group
+
+1. Scope of Services & Service Level Commitments
+
+1.1 Platform Scope. Provider shall deliver access to the AetherCloud Clinical Analytics Platform solely for Customer's internal hospital operations across North America. Out of scope unless added via a separate written Statement of Work: integration with legacy on-premise HL7 v2 interfaces, custom ML model retraining on Customer PHI, and 24/7 dedicated phone support.
+
+1.2 Availability SLA. Provider will maintain a minimum monthly uptime of 99.95% excluding scheduled maintenance windows of up to four hours per month with at least 72 hours advance notice. Customer has requested that scheduled maintenance occur exclusively between 01:00 and 05:00 EST on Sundays; Engineering has not yet confirmed whether automated database patching fits inside that window. Service credit caps and exact refund percentages for downtime below 99.95% remain [TBD — Insert Tiered Credit Schedule].
+
+1.3 Latency & Throughput Assumption. Sizing estimates are based on the assumption that Customer processes no more than 250,000 clinical records per day and retains active searchable logs for 90 days. If actual volume exceeds baseline assumptions by more than 20%, Provider reserves the right to renegotiate infrastructure fees.
+
+2. Commercial Terms, Fees & Budget Constraints
+
+2.1 Annual Subscription Fee. Customer agrees to pay an annual subscription fee of $420,000 billed quarterly in advance, net 30 days. Implementation and data migration services are capped at $65,000 fixed fee provided that Customer supplies cleansed CSV exports formatted to Provider's schema.
+
+2.2 Renewal Escalation. Renewal price increases shall not exceed 5% year-over-year during the initial three-year term. However, Procurement flagged an unresolved question regarding whether Customer's multi-year commitment includes a termination-for-convenience clause after Year 1 without early termination penalty.
+
+2.3 Budget Approval Prerequisite. Customer's execution of this Agreement is contingent on Board Finance Committee approval at the February 18, 2026 meeting. Legal must finalize redlines and send the execution-ready copy to Customer Counsel by February 11, 2026.
+
+3. Data Protection, HIPAA Compliance & Security Obligations
+
+3.1 Business Associate Agreement (BAA). Because the platform may process Protected Health Information (PHI), the parties must execute a mutually agreed HIPAA Business Associate Agreement prior to any production data ingestion. Provider is responsible for completing the HIPAA safeguard mapping matrix and submitting SOC 2 Type II bridge letters by January 30, 2026.
+
+3.2 Encryption & Access Controls. Provider shall encrypt all Customer Data in transit using TLS 1.3 and at rest using AES-256 with customer-managed encryption keys (CMEK). Access to production PHI environments is strictly prohibited for personnel outside the approved US-based SRE roster.
+
+3.3 Breach Notification & Incident Response. Provider must notify Customer in writing of any confirmed Security Incident involving PHI no later than 24 hours after discovery. Security Lead must validate whether the current SIEM alerting pipeline can reliably distinguish false positives from confirmed incidents within 24 hours before Legal accepts this obligation unconditionally.
+
+3.4 Subprocessor Disclosure. Provider shall maintain an updated list of authorized subprocessors and provide at least 30 days advance notice before engaging any new subprocessor with access to PHI. The current draft omits [INSERT APPENDIX C — Complete Subprocessor List and Regional Hosting Locations].
+
+4. Indemnification, Limitation of Liability & Open Redlines
+
+4.1 Liability Cap Conflict. Provider's standard draft caps aggregate liability at 12 months of fees paid ($420,000). Customer's outside counsel struck that language and proposed a 3x super-cap ($1,260,000) for data breach, confidentiality, and IP indemnification claims. Executive leadership has not decided the maximum acceptable super-cap exposure, and Risk Management must assess cyber insurance policy coverage limits before Legal responds to the redline.
+
+4.2 Indemnification Gap. Section 4.2 currently requires Provider to indemnify Customer against third-party AI hallucination or clinical misdiagnosis claims arising from automated dashboard summaries. This creates severe unquantified liability exposure because the platform is explicitly positioned as a decision-support tool, not a certified medical device. Legal Counsel must negotiate explicit disclaimer language carving out clinical diagnostic liability.
+
+4.3 Data Deletion & Return. Upon termination of the Agreement, Provider will export all Customer Data in standard JSON/Parquet format within 15 business days and permanently delete all live copies within 30 calendar days, excluding immutable encrypted backups which purge automatically after [TBD — Confirm Backup Retention Period: 60 vs. 90 days].
+
+5. Governing Law & Unresolved Closing Items
+
+5.1 Governing Law. This Agreement shall be governed by the laws of the State of Delaware, excluding conflict-of-law principles. Customer requested New York venue; this remains unresolved.
+
+5.2 Pre-Signature Checklist. Before final execution: (a) Finance must confirm cyber insurance coverage covers any negotiated super-cap by February 5, 2026; (b) Security Team must supply Appendix C subprocessor roster and confirm CMEK readiness after completing the encryption audit; (c) Legal Counsel will incorporate final BAA language and clinical disclaimer carve-out following Executive Leadership's liability cap decision; and (d) Customer IT must deliver sample sanitized datasets to confirm migration scope before the kickoff workshop.

@@ -1,0 +1,52 @@
+CORPORATE AI GOVERNANCE, ACCEPTABLE USE & DATA RETENTION POLICY (DRAFT v2.1)
+
+Policy Owner: Chief Information Security Officer (CISO) & Data Protection Officer (DPO)
+Effective Date: [TBD — Pending Executive Risk Committee Ratification]
+Applies To: All full-time employees, contractors, interns, and third-party vendors worldwide
+Review Cadence: Semi-annual
+
+1. Purpose & Guiding Principles
+
+This policy establishes mandatory governance controls for designing, procuring, deploying, and using Generative AI, Large Language Models (LLMs), and automated decision systems across the organization. The intent is to accelerate responsible employee productivity and product innovation while safeguarding customer data, intellectual property, regulatory standing, and ethical fairness.
+
+All AI initiatives must adhere to four core principles: (1) human oversight for high-impact decisions; (2) data minimization and purpose limitation; (3) transparency to customers and affected individuals; and (4) auditable accountability from model intake through retirement.
+
+2. Data Classification & Prohibited Uses
+
+2.1 Restricted Data Ban. Employees and contractors are strictly prohibited from inputting Restricted or Confidential data — including customer PII, PHI, source code containing credentials, unpublished financial results, or legal privilege materials — into unauthorized public or consumer AI services that retain prompts for model training.
+
+2.2 Approved Enterprise Tools. Only Enterprise-tier AI platforms approved on the IT Security Registry, operating under zero-data-retention (ZDR) contractual terms and signed Data Processing Agreements, may process Internal or Confidential company information.
+
+2.3 Prohibited Automated Decisions. AI systems shall not autonomously execute employment hiring/firing decisions, employee disciplinary evaluations, credit denials, or binding legal commitments without documented review and sign-off from an authorized human manager.
+
+3. Vendor Intake, Security Review & Compliance Controls
+
+3.1 AI Impact Assessment (AIIA). Before deploying any customer-facing AI feature or procuring a new AI vendor exceeding $10,000 annually, the sponsoring Business Unit must submit an AI Impact Assessment to the Privacy Office. Legal Team must verify intellectual property indemnification and training-data opt-out clauses prior to contract signature.
+
+3.2 Red-Teaming & Evaluation Gate. Engineering Teams deploying agentic or customer-facing LLM workflows must complete adversarial prompt-injection testing, hallucination benchmarking, and PII leakage verification before production release. Benchmarks must demonstrate prompt-injection defense pass rates above [TBD — Insert Approved Minimum Threshold %] and zero critical severity findings.
+
+3.3 Audit Logging & Retention Limits. All enterprise AI API gateways must record metadata logs (user ID, model name, timestamp, token count, policy flag) for compliance auditing. Full prompt and response payloads may only be retained for 30 calendar days unless subject to an active legal hold, after which automated purge jobs must permanently delete the payload content. However, our current legacy EU gateway stores payloads for 90 days; IT Operations must reconfigure regional retention schedules by April 30, 2026 to eliminate GDPR over-retention exposure.
+
+4. Incident Response, Monitoring & Enforcement
+
+4.1 AI Incident Reporting. Any suspected leak of Restricted data into an unapproved AI tool, severe model hallucination impacting customers, or unauthorized autonomous action must be reported to the Security Operations Center (SOC) within 4 hours of discovery.
+
+4.2 Shadow AI Risk. Security assumes most departments will voluntarily disclose browser extensions and third-party AI plugins during the Q1 inventory survey. However, without automated DLP inspection rules deployed on corporate laptops, Shadow AI usage could remain largely undetected and expose proprietary code or client records.
+
+4.3 Enforcement. Non-compliance may result in revoked API credentials, mandatory retraining, or formal disciplinary action up to and including termination, depending on severity and intent. Vendor contracts violating this policy may be suspended immediately pending remediation.
+
+5. Implementation Roadmap, Open Questions & Exceptions
+
+5.1 Mandatory Rollout Actions.
+- DPO will publish the finalized AI Impact Assessment intake template by February 15, 2026.
+- IT Operations will deploy enterprise DLP blocking rules for unapproved consumer AI domains after Security Lead approves the updated domain allowlist.
+- Legal Counsel will amend standard vendor procurement templates to mandate zero-data-retention and AI training opt-out warranties by March 10, 2026.
+- People Operations will roll out mandatory 30-minute AI Acceptable Use training to all staff within 45 days of policy ratification, pending completion of the localized slide decks.
+
+5.2 Open Questions & Missing Parameters.
+- What constitutes an acceptable exception workflow when sales or research teams require early-access beta models from startups that lack SOC 2 Type II certification?
+- Budget ownership for continuous automated LLM red-teaming infrastructure is currently unspecified and estimated between $45,000 and $110,000 annually depending on traffic volume.
+- Does this policy cover open-weight models fine-tuned locally on employee laptops, and if so, how will device-level monitoring verify compliance?
+- Exact monetary thresholds triggering EU AI Act high-risk conformity assessments require confirmation from external European counsel [TBD — Target Opinion Date Missing].
+
+5.3 Exception Governance. Written temporary exceptions may be granted for up to 90 days solely with joint written approval from the CISO, DPO, and sponsoring VP. No permanent exceptions are permitted for Restricted Data protections.
