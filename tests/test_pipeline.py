@@ -201,7 +201,7 @@ def test_orchestrator_end_to_end_mocked_gemini(monkeypatch):
 
     roundtrip = AnalysisReport.model_validate_json(report.model_dump_json())
     assert roundtrip.metadata.provider == "gemini"
-    assert roundtrip.metadata.model == "gemini-flash-latest"
+    assert roundtrip.metadata.model == "gemini-3.1-flash-lite"
     assert roundtrip.actions.critical_path == ["ACT-01", "ACT-02"]
     assert len(roundtrip.summary.key_decisions) == 2
     assert len(roundtrip.risks.items) == 2

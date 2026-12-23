@@ -41,7 +41,7 @@ GEMINI_API_KEY = "your_gemini_api_key_here"
 ```
 Every deployment and document analysis reads the key automatically — you never need to re-enter it.
 
-> Uses Google's rolling Flash alias (`gemini-flash-latest`) by default. To override it without editing code, optionally set `GEMINI_MODEL` in `.env` or Secrets.
+> Uses `gemini-3.1-flash-lite` by default with automatic Gemini Flash failover (`gemini-3.5-flash-lite` → `gemini-flash-lite-latest` → `gemini-flash-latest`) on timeouts or 503 errors. To override the primary model without editing code, optionally set `GEMINI_MODEL` in `.env` or Secrets.
 
 ## Quickstart
 

@@ -5,15 +5,22 @@ from __future__ import annotations
 import json
 import os
 import re
+import socket
 import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 DEFAULT_PROVIDER = "gemini"
-DEFAULT_MODEL = "gemini-flash-latest"
+DEFAULT_MODEL = "gemini-3.1-flash-lite"
+GEMINI_FALLBACK_MODELS: Tuple[str, ...] = (
+    "gemini-3.1-flash-lite",
+    "gemini-3.5-flash-lite",
+    "gemini-flash-lite-latest",
+    "gemini-flash-latest",
+)
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 
 
@@ -49,7 +56,7 @@ class LLMConfig:
     api_key: Optional[str] = None
     model: Optional[str] = None
     temperature: float = 0.2
-    timeout_seconds: int = 60
+    timeout_seconds: int = 35
     max_retries: int = 2
 
     def resolved_provider(self) -> str:
@@ -60,6 +67,15 @@ class LLMConfig:
             return self.model.strip()
         env_model = os.getenv("GEMINI_MODEL", "").strip()
         return env_model or DEFAULT_MODEL
+
+    def candidate_models(self) -> List[str]:
+        """Primary model followed by active Gemini Flash backups for 503/timeout resilience."""
+        primary = self.resolved_model()
+        out = [primary]
+        for fallback in GEMINI_FALLBACK_MODELS:
+            if fallback not in out:
+                out.append(fallback)
+        return out
 
     def resolved_api_key(self) -> Optional[str]:
         if self.api_key and self.api_key.strip():
@@ -118,12 +134,14 @@ def _post_json(url: str, payload: Dict[str, Any], timeout: int) -> Dict[str, Any
     except urllib.error.HTTPError as exc:
         err_body = exc.read().decode("utf-8", errors="replace")[:500]
         raise LLMClientError(f"Gemini HTTP {exc.code}: {err_body}") from exc
+    except (TimeoutError, socket.timeout) as exc:
+        raise LLMClientError(f"Gemini request timed out after {timeout}s") from exc
     except urllib.error.URLError as exc:
         raise LLMClientError(f"Network error contacting Gemini API: {exc.reason}") from exc
 
 
 class LLMClient:
-    """Google Gemini JSON-oriented client with automatic retries."""
+    """Google Gemini JSON-oriented client with retries and automatic model failover."""
 
     def __init__(self, config: Optional[LLMConfig] = None) -> None:
         self.config = config or LLMConfig()
@@ -143,7 +161,7 @@ class LLMClient:
                 "environment variables, or Streamlit Cloud Secrets."
             )
 
-        model = self.config.resolved_model()
+        models = self.config.candidate_models()
         full_system = system_prompt.strip()
         if schema_hint:
             full_system += (
@@ -152,26 +170,35 @@ class LLMClient:
             )
 
         last_err: Optional[Exception] = None
-        prompt = user_prompt
-        for attempt in range(self.config.max_retries + 1):
-            try:
-                self.call_count += 1
-                raw = self._call_gemini(api_key, model, full_system, prompt)
-                parsed = extract_json_object(raw)
-                return parsed, raw
-            except (ValueError, json.JSONDecodeError, LLMClientError) as exc:
-                last_err = exc
-                if attempt < self.config.max_retries:
-                    if isinstance(exc, (ValueError, json.JSONDecodeError)):
-                        prompt = (
-                            user_prompt
-                            + f"\n\n[RETRY NOTE] Your previous output failed JSON parsing ({exc}). "
-                            "Respond with ONLY a single valid JSON object adhering strictly to the schema."
-                        )
-                    else:
-                        time.sleep(0.8 * (attempt + 1))
+        for model in models:
+            prompt = user_prompt
+            for attempt in range(self.config.max_retries + 1):
+                try:
+                    self.call_count += 1
+                    raw = self._call_gemini(api_key, model, full_system, prompt)
+                    parsed = extract_json_object(raw)
+                    # Remember the working model for subsequent calls in this run.
+                    self.config.model = model
+                    return parsed, raw
+                except (ValueError, json.JSONDecodeError, LLMClientError) as exc:
+                    last_err = exc
+                    err_str = str(exc)
+                    # Immediately try next Gemini model on 404/503/timeout/429.
+                    if isinstance(exc, LLMClientError) and any(
+                        token in err_str for token in ("HTTP 404", "HTTP 503", "HTTP 429", "timed out")
+                    ):
+                        break
+                    if attempt < self.config.max_retries:
+                        if isinstance(exc, (ValueError, json.JSONDecodeError)):
+                            prompt = (
+                                user_prompt
+                                + f"\n\n[RETRY NOTE] Your previous output failed JSON parsing ({exc}). "
+                                "Respond with ONLY a single valid JSON object adhering strictly to the schema."
+                            )
+                        else:
+                            time.sleep(0.8 * (attempt + 1))
 
-        raise LLMClientError(f"Gemini request failed ({model}): {last_err}") from last_err
+        raise LLMClientError(f"Gemini request failed across {models}: {last_err}") from last_err
 
     def _call_gemini(
         self,
